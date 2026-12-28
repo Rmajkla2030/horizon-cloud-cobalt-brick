@@ -29,6 +29,23 @@ export interface Problem {
   target: number;
 }
 
+export type JobId = "j1_delta8" | "j2_copy_shift" | "j3_repair_gate" | "j4_quine_mut" | "j5_torus_recovery";
+
+export type JobStatus = "queued" | "active" | "blocked" | "verified" | "rolled_back";
+
+export type SolverMode = "COUNT" | "COPY" | "REPAIR" | "MUT_QUINE" | "RECOVER";
+
+export interface QueueJob {
+  id: JobId;
+  title: string;
+  goal: string;
+  status: JobStatus;
+  preferredMode: SolverMode;
+  checkpointMirrorId: string;
+  boundCursor?: number;
+  note: string;
+}
+
 export type Decision = "improved" | "held" | "exploring" | "refused" | "admitted";
 
 export interface RewriteExplain {
@@ -119,9 +136,23 @@ export interface Runtime {
   };
   passMut: boolean;
   passOps: number;
+  passWrites: number[];
   lastMovSrc: number | null;
   soundOn: boolean;
   cue: AudioCue | null;
   traceSeq: number;
   stamp: string | null;
+  jobs: QueueJob[];
+  taskFit: number;
+  hygiene: number;
+  continuity: number;
+  shieldAtJob: number;
+  stableLoops: number;
+  rewriteTries: number;
+  woundTicks: number;
+  pendingWound: boolean;
+  swapCommitted: boolean;
+  floorAuto: boolean;
+  floorLocked: boolean;
+  notice: string;
 }

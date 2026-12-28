@@ -1,4 +1,5 @@
-import { charterIssues, formatInstr, formatProgram, repairProgram, SEED } from "./program";
+import { charterIssues, formatInstr, formatProgram, PATTERNS, repairProgram, SEED } from "./program";
+import { activeJob, initialJobs, retainMirrors, settleFloor, shouldHoldQuine } from "./jobs";
 import type { AudioCue, Decision, Instr, MirrorSnap, Problem, RewriteExplain, Runtime, TraceLine } from "./types";
 
 const MAX_TRACE = 48;
@@ -251,13 +252,13 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
     reason = "A higher score kept the shift.";
     improvements += 1;
     best = Math.max(best, scoreProposed);
-    shield = Math.min(100, shield + 4);
+    shield = Math.min(state.floorLocked ? 120 : 100, shield + 4);
   } else if (scoreProposed === scoreBefore) {
     decision = "held";
     adopted = kept.program;
     scoreAfter = scoreKept;
     reason = "Score held, so the rearrangement was not kept.";
-    shield = Math.min(100, shield + 1);
+    shield = Math.min(state.floorLocked ? 120 : 100, shield + 1);
   } else if (scoreProposed >= scoreBefore - 6 && shield > 22) {
     decision = "exploring";
     adopted = written.program;
@@ -277,6 +278,14 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
     if (adopted[adopted.length - 1]?.op !== "LOOP") adopted = [...adopted, { op: "LOOP" }];
   }
 
+  if (shouldHoldQuine(state, program)) {
+    adopted = applyWriteBack(program, nextTape, state.lastMovSrc).program;
+    if (decision !== "refused") {
+      decision = "held";
+      reason = "Quine order is held. The floor will not scramble a stable rewrite.";
+    }
+  }
+
   const id = mirrorId(adopted, nextTape);
   if (nextTape.length === 0) nextTape = [0];
   nextTape[nextTape.length - 1] = hash32(adopted, nextTape) & 0xff;
@@ -290,9 +299,36 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
   let livingH = state.livingH;
   let restored = false;
   let grew = false;
+  let healedFromVerified = false;
+  let refusedRecovery = false;
+  let pendingWound = state.pendingWound;
+  let woundTicks = state.woundTicks;
   let births = 0;
   let deaths = 0;
   const logs = [...state.charterLog];
+  const onRecovery = activeJob(state)?.id === "j5_torus_recovery";
+
+  if (onRecovery && countLive(life) < 5) {
+    life = stampPattern(life, lifeW, lifeH, PATTERNS.glider ?? [[0, 1, 0]], 0, 0);
+    logs.push("Glider stamped so the wound has a living pattern to cut.");
+  }
+
+  if (pendingWound && onRecovery) {
+    let x = (state.generation * 17 + 9) >>> 0;
+    let cut = 0;
+    const wounded = life.slice();
+    for (let i = 0; i < wounded.length; i++) {
+      x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+      if (wounded[i] && x % 100 < 85) {
+        wounded[i] = 0;
+        cut++;
+      }
+    }
+    life = wounded;
+    pendingWound = false;
+    woundTicks = 4;
+    logs.push(cut ? `Wound event. ${cut} cells cut.` : "Wound event. The pattern was already quiet.");
+  }
 
   const stepped = stepGrid(life, lifeW, lifeH);
   life = stepped.life;
@@ -306,21 +342,44 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
   });
 
   if (countLive(life) === 0) {
-    if (livingMirror && livingMirror.length === livingW * livingH && countLive(livingMirror) > 0) {
+    const verified = onRecovery ? state.mirrors.find((m) => m.id === "M4:quine_stable" && charterIssues(m.program).length === 0) : undefined;
+    if (onRecovery && verified && countLive(verified.life) > 0) {
+      life = verified.life.slice();
+      lifeW = verified.lifeW;
+      lifeH = verified.lifeH;
+      nextTape = verified.tape.slice();
+      adopted = verified.program.map((ins) => ({ ...ins }));
+      healedFromVerified = true;
+      restored = true;
+      births = countLive(life);
+      deaths = 0;
+      marks = life.map(() => 1);
+      logs.push("Self-heal. The dead pattern was restored from M4:quine_stable, not from an unverified mirror.");
+    } else if (onRecovery) {
+      refusedRecovery = true;
+      restored = false;
+      logs.push("ROLLBACK. A dead pattern had no verified mirror to heal from.");
+    } else if (livingMirror && livingMirror.length === livingW * livingH && countLive(livingMirror) > 0) {
       life = livingMirror.slice();
       lifeW = livingW;
       lifeH = livingH;
-    } else {
+      marks = life.map(() => 1);
+      restored = true;
+      births = countLive(life);
+      deaths = 0;
+      logs.push("No life left behind. The dead pattern was restored from the last living mirror.");
+      shield = Math.max(0, shield - 12);
+    } else if (!onRecovery) {
       lifeW = 8;
       lifeH = 8;
       life = gliderLife(8, 8);
+      marks = life.map(() => 1);
+      restored = true;
+      births = countLive(life);
+      deaths = 0;
+      logs.push("No life left behind. The dead pattern was restored from the original glider.");
+      shield = Math.max(0, shield - 12);
     }
-    marks = life.map(() => 1);
-    restored = true;
-    births = countLive(life);
-    deaths = 0;
-    logs.push("No life left behind. The dead pattern was restored from the last living mirror.");
-    shield = Math.max(0, shield - 12);
   } else {
     livingMirror = life.slice();
     livingW = lifeW;
@@ -419,7 +478,7 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
 
   const cueKind: AudioCue["kind"] = restored ? "restore" : decision === "refused" ? "refuse" : births > 0 ? "birth" : "rewrite";
 
-  return {
+  const built: Runtime = {
     ...state,
     tape: nextTape,
     program: finalProgram,
@@ -442,8 +501,8 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
     queued,
     queueNote,
     trace,
-    charterLog: logs.slice(-MAX_LOG),
-    mirrors: [...state.mirrors, mirror].slice(-MAX_MIRRORS),
+    charterLog: logs.slice(-14),
+    mirrors: retainMirrors([...state.mirrors, mirror]),
     lastRewrite: explain,
     refusedReason: refused,
     neuron: {
@@ -463,6 +522,7 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
     origin,
     passMut: false,
     passOps: 0,
+    passWrites: state.passWrites,
     lastMovSrc: null,
     cue: {
       kind: cueKind,
@@ -473,7 +533,11 @@ function endPass(state: Runtime, tape: number[], program: Instr[]): Runtime {
       decision,
     },
     traceSeq: seq,
+    pendingWound,
+    woundTicks,
   };
+
+  return settleFloor(built, { decision, healedFromVerified, refusedRecovery });
 }
 
 function meanAbs(tape: number[]): number {
@@ -509,6 +573,7 @@ export function stepInstruction(state: Runtime): Runtime {
   const ins = program[pc]!;
   let passMut = state.passMut;
   let lastMovSrc = state.lastMovSrc;
+  let passWrites = state.passWrites ?? [];
   let skip = 0;
 
   if (ins.op === "LOOP" || ins.op === "SEAL") {
@@ -589,6 +654,7 @@ export function stepInstruction(state: Runtime): Runtime {
       const t = touch(tape, ins.a);
       tape = t.tape;
       tape[t.i] = clamp(ins.b ?? 0);
+      passWrites = [...passWrites, t.i];
       break;
     }
     case "MUT":
@@ -615,6 +681,7 @@ export function stepInstruction(state: Runtime): Runtime {
     steps: state.steps + 1,
     passOps: state.passOps + 1,
     passMut,
+    passWrites,
     lastMovSrc,
     entropy: ent,
     restored: false,
@@ -694,11 +761,25 @@ export function freshRuntime(): Runtime {
     origin,
     passMut: false,
     passOps: 0,
+    passWrites: [],
     lastMovSrc: null,
     soundOn: false,
     cue: null,
     traceSeq: 0,
     stamp: null,
+    jobs: initialJobs(),
+    taskFit: 0,
+    hygiene: 100,
+    continuity: 100,
+    shieldAtJob: 100,
+    stableLoops: 0,
+    rewriteTries: 0,
+    woundTicks: 0,
+    pendingWound: false,
+    swapCommitted: false,
+    floorAuto: false,
+    floorLocked: false,
+    notice: "",
   };
 }
 

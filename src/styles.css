@@ -276,6 +276,9 @@
     border-color: var(--color-life);
     background: color-mix(in oklab, var(--color-life) 14%, var(--color-ink));
   }
+  .src.bound {
+    box-shadow: inset 3px 0 0 var(--color-copper);
+  }
   .src code {
     font-family: inherit;
   }
@@ -446,6 +449,72 @@
     background: color-mix(in oklab, var(--color-life) 18%, var(--color-surface));
     color: var(--color-fg);
     border: 1px solid var(--color-life);
+  }
+  .scores {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .scores .stat strong {
+    font-size: 1.35rem;
+  }
+  .queue {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .job {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-ink);
+    min-width: 0;
+  }
+  .job.active {
+    border-color: var(--color-life);
+  }
+  .job.blocked,
+  .job.rolled_back {
+    border-color: var(--color-copper);
+  }
+  .job.verified {
+    background: color-mix(in oklab, var(--color-life) 10%, var(--color-ink));
+  }
+  .job-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    align-items: baseline;
+  }
+  .job-top strong {
+    font-family: var(--font-serif);
+    font-weight: 560;
+    font-size: 1.05rem;
+  }
+  .job .goal {
+    margin: 0;
+    font-size: 0.875rem;
+  }
+  .pill {
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .job.active .pill,
+  .job.verified .pill {
+    color: var(--color-life);
+  }
+  .job.blocked .pill,
+  .job.rolled_back .pill {
+    color: var(--color-copper);
   }
   .colophon {
     padding-top: 0.5rem;

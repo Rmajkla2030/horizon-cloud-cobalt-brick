@@ -43,6 +43,11 @@ export function RuntimeApp() {
   const link = useRuntime((s) => s.link);
   const notice = useRuntime((s) => s.notice);
   const score = useRuntime((s) => s.score);
+  const jobs = useRuntime((s) => s.jobs);
+  const taskFit = useRuntime((s) => s.taskFit);
+  const hygiene = useRuntime((s) => s.hygiene);
+  const continuity = useRuntime((s) => s.continuity);
+  const floorLocked = useRuntime((s) => s.floorLocked);
 
   const toggleRun = useRuntime((s) => s.toggleRun);
   const step = useRuntime((s) => s.step);
@@ -60,6 +65,9 @@ export function RuntimeApp() {
   const remember = useRuntime((s) => s.remember);
   const loadKept = useRuntime((s) => s.loadKept);
   const forgetKept = useRuntime((s) => s.forgetKept);
+  const startFloor = useRuntime((s) => s.startFloor);
+  const runFloor = useRuntime((s) => s.runFloor);
+  const solveActive = useRuntime((s) => s.solveActive);
 
   const [cell, setCell] = useState(problem.cell);
   const [target, setTarget] = useState(problem.target);
@@ -103,6 +111,8 @@ export function RuntimeApp() {
   const cursor = program[pc];
   const focusCell = cursor?.a;
   const maxTape = Math.max(1, ...tape.map((v) => Math.abs(v)));
+  const head = jobs.find((job) => job.status === "active" || job.status === "blocked");
+  const bound = head?.boundCursor;
 
   function moveLine(index: number, dir: -1 | 1) {
     const lines = draft.split("\n");
@@ -162,6 +172,51 @@ export function RuntimeApp() {
         </p>
       ) : null}
 
+      <section className="panel floor" aria-label="Self-heal floor">
+        <header className="panel-head">
+          <h2>Self-heal floor</h2>
+          <p className="meta">
+            {floorLocked
+              ? "Verified floor locked. Rule 90, Past a byte, and Drift start with a shield bonus."
+              : "Five jobs. A later checkpoint cannot lock until the mirror before it exists."}
+          </p>
+        </header>
+        <div className="chip-row">
+          <button type="button" className="btn" onClick={startFloor}>
+            Arm the floor
+          </button>
+          <button type="button" className="btn primary" onClick={runFloor}>
+            Run the floor
+          </button>
+          <button type="button" className="btn" onClick={solveActive}>
+            Solve active
+          </button>
+        </div>
+        <div className="scores" aria-label="Contract scores">
+          <Stat label="Task fit" value={String(taskFit)} hint="the job, done" />
+          <Stat label="Rewrite hygiene" value={String(hygiene)} hint="how it was done" />
+          <Stat label="Mirror continuity" value={String(continuity)} hint="what was kept" />
+        </div>
+        <ol className="queue">
+          {jobs.map((job, index) => (
+            <li key={job.id} className={`job ${job.status}`}>
+              <div className="job-top">
+                <strong>
+                  {index + 1}. {job.title}
+                </strong>
+                <span className="pill">{job.status === "rolled_back" ? "Rolled back" : job.status}</span>
+              </div>
+              <p className="goal">{job.goal}</p>
+              <p className="meta">
+                {job.preferredMode} · {job.checkpointMirrorId}
+                {job.status === "active" || job.status === "blocked" ? " · cursor bound" : ""}
+              </p>
+              <p className="quiet">{job.note}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       <div className="stage">
         <LifeField />
         <section className="panel">
@@ -216,11 +271,14 @@ export function RuntimeApp() {
       >
         <header className="panel-head">
           <h2>Running source</h2>
-          <p className="meta">{running ? "On the clock" : "Held"} · cursor on {cursor ? formatInstr(cursor) : "—"}</p>
+          <p className="meta">
+            {running ? "On the clock" : "Held"} · cursor on {cursor ? formatInstr(cursor) : "—"}
+            {head && bound !== undefined ? ` · job cursor on ${formatInstr(program[bound] ?? { op: "LOOP" })}` : ""}
+          </p>
         </header>
         <ol className="source">
           {program.map((ins, i) => (
-            <li key={`${i}-${formatInstr(ins)}`} className={i === pc ? "src on" : "src"}>
+            <li key={`${i}-${formatInstr(ins)}`} className={i === pc && i === bound ? "src on bound" : i === pc ? "src on" : i === bound ? "src bound" : "src"}>
               <span className="tabular idx">{i}</span>
               <code>{formatInstr(ins)}</code>
             </li>

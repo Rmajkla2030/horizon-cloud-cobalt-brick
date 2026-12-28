@@ -5,11 +5,13 @@ import {
   decodeSnapshot,
   encodeSnapshot,
   freshRuntime,
+  gliderLife,
   makeOrigin,
   scoreTape,
   stampPattern,
   stepInstruction,
 } from "./engine";
+import { commitCleanSwap, cursorFor, gateLegacy, legacyCount, preferredProgram, rejectLegacySwap } from "./jobs";
 import { charterIssues, formatProgram, parseProgram, PATTERNS, PRESETS, repairProgram, solve } from "./program";
 import type { MirrorSnap, Runtime } from "./types";
 
@@ -44,6 +46,9 @@ interface Store extends Runtime {
   placeStamp: (x: number, y: number) => void;
   wound: () => void;
   forkMirror: (id: string) => void;
+  startFloor: () => void;
+  runFloor: () => void;
+  solveActive: () => void;
   toggleSound: () => void;
   share: () => void;
   remember: () => void;
@@ -144,11 +149,14 @@ export const useRuntime = create<Store>((set, get) => ({
       queued: null,
       queueNote: "",
       refusedReason: null,
-      shield: Math.min(100, get().shield + 8),
+      shield: Math.min(get().floorLocked ? 120 : 100, get().shield + 8),
       charterLog: [...get().charterLog, "Returned to the tape and program from the moment the job was set."].slice(-14),
     });
   },
-  setDraft: (text) => set({ draft: text, draftDirty: true, draftError: "" }),
+  setDraft: (text) => {
+    const gated = gateLegacy({ ...get(), draft: text, draftDirty: true, draftError: "" });
+    set(gated);
+  },
   pullLive: () => {
     const program = get().program;
     set({ draft: formatProgram(program), draftDirty: false, draftError: "" });
@@ -160,17 +168,24 @@ export const useRuntime = create<Store>((set, get) => ({
       return;
     }
     const fixed = repairProgram(parsed.program);
+    const legacyLeft = legacyCount(fixed);
     set({
       draft: formatProgram(fixed),
       draftDirty: true,
       draftError: "",
-      notice: "Legacy names rewritten in the draft.",
+      notice: legacyLeft === 0 ? "Legacy names rewritten. Hot-swap to commit the repair." : "Some legacy names remain.",
     });
   },
   hotSwap: () => {
     const parsed = parseProgram(get().draft);
     if (parsed.errors.length) {
       set({ draftError: parsed.errors[0] ?? "Draft unreadable." });
+      return;
+    }
+    if (legacyCount(parsed.program) > 0) {
+      const rolled = rejectLegacySwap(get());
+      set(rolled);
+      if (get().soundOn) glitchAudio.react(get().cue ?? { kind: "refuse", live: get().liveCount, births: 0, tapeMean: 0, shield: get().shield, decision: "refused" });
       return;
     }
     const issues = charterIssues(parsed.program);
@@ -188,36 +203,45 @@ export const useRuntime = create<Store>((set, get) => ({
     const program = parsed.program;
     const tape = get().tape.slice();
     const life = get().life.slice();
-    set({
+    const swapped = commitCleanSwap({
+      ...get(),
       program,
       pc: 0,
       passOps: 0,
       passMut: false,
+      draft: formatProgram(program),
       draftDirty: false,
       draftError: "",
       refusedReason: null,
       score: scoreTape(tape, get().problem, program),
       sweep: get().armSweep,
       origin: makeOrigin(program, tape, life, get().lifeW, get().lifeH, get().problem, get().armSweep),
-      charterLog: [...get().charterLog, "Hot-swap admitted. The draft is the job now."].slice(-14),
-      notice: "Draft is live.",
+    });
+    set({
+      ...swapped,
+      charterLog: [...swapped.charterLog, "Hot-swap admitted."].slice(-14),
     });
   },
   applyPreset: (id) => {
     const preset = PRESETS.find((p) => p.id === id);
     if (!preset) return;
-    set({
+    const bonus = get().floorLocked && (id === "rule90" || id === "byte" || id === "drift") ? 20 : 0;
+    const drafted = gateLegacy({
+      ...get(),
       draft: formatProgram(preset.program),
       draftDirty: true,
       draftError: "",
       stamp: preset.stamp ?? null,
-      armSweep: Boolean(preset.sweep),
-      notice: preset.sweep
-        ? "Rule 90 is armed. Hot-swap to let it sweep the tape."
-        : preset.stamp
-          ? "Glider armed. Tap the grid, then hot-swap the draft if you want that program."
-          : `${preset.label} is in the draft.`,
+      shield: Math.min(get().floorLocked ? 120 : 100, get().shield + bonus),
+      notice: bonus
+        ? `${preset.label} armed with a survivor's shield bonus.`
+        : preset.sweep
+          ? "Rule 90 is armed. Hot-swap to let it sweep the tape."
+          : preset.stamp
+            ? "Glider armed. Tap the grid, then hot-swap the draft if you want that program."
+            : `${preset.label} is in the draft.`,
     });
+    set({ ...drafted, armSweep: Boolean(preset.sweep) });
   },
   queueSolution: (cell, target) => {
     const problem = { cell: Math.max(0, Math.trunc(cell)), target: Math.trunc(target) };
@@ -283,15 +307,163 @@ export const useRuntime = create<Store>((set, get) => ({
       }
     }
     const liveCount = countLive(life);
+    const onFloor = get().jobs.some((job) => job.id === "j5_torus_recovery" && (job.status === "active" || job.status === "blocked"));
     set({
       life,
       liveCount,
       marks: life.map((c, i) => (get().life[i] && !c ? 2 : 0)),
-      charterLog: [...get().charterLog, "Wound sown. Life grows even when evil sows."].slice(-14),
+      woundTicks: onFloor ? 4 : get().woundTicks,
+      pendingWound: false,
+      charterLog: [...get().charterLog, "Wound event. Life grows even when evil sows."].slice(-14),
       notice: cut ? `${cut} cells wounded.` : "Nothing living to wound.",
       cue: { kind: "wound", live: liveCount, births: 0, tapeMean: 0, shield: get().shield },
     });
     if (get().soundOn) glitchAudio.react(get().cue);
+  },
+  startFloor: () => {
+    const life = gliderLife(8, 8);
+    const tape = Array.from({ length: 32 }, () => 0);
+    const base = freshRuntime();
+    set({
+      ...base,
+      life,
+      lifeW: 8,
+      lifeH: 8,
+      marks: life.map((c) => (c ? 1 : 0)),
+      liveCount: countLive(life),
+      livingMirror: life.slice(),
+      livingW: 8,
+      livingH: 8,
+      tape,
+      running: false,
+      hz: get().hz,
+      soundOn: get().soundOn,
+      kept: get().kept,
+      link: get().link,
+      recording: get().recording,
+      armSweep: false,
+      jobs: base.jobs.map((job) =>
+        job.id === "j1_delta8"
+          ? { ...job, status: "active" as const, boundCursor: 0, note: "Pre-contract holds. Count cell 0 to 8." }
+          : job,
+      ),
+      shieldAtJob: 100,
+      notice: "Floor armed. Job 1 is active. Solve it, or run the whole floor.",
+      charterLog: ["Floor armed. tape[0] is 0, the charter is intact, and the shield is 100."],
+    });
+  },
+  runFloor: () => {
+    get().startFloor();
+    const program = preferredProgram("j1_delta8");
+    set({
+      floorAuto: true,
+      running: true,
+      hz: 8,
+      program,
+      draft: formatProgram(program),
+      draftDirty: false,
+      pc: 0,
+      jobs: get().jobs.map((job) =>
+        job.id === "j1_delta8"
+          ? { ...job, status: "active", boundCursor: cursorFor("j1_delta8", program), note: "COUNT is on the clock. Eight increments, then re-entry." }
+          : job,
+      ),
+      notice: "The floor is running. Counting starts now.",
+    });
+  },
+  solveActive: () => {
+    const job = get().jobs.find((item) => item.status === "active" || item.status === "blocked");
+    if (!job) {
+      set({ notice: "Arm the floor first." });
+      return;
+    }
+    if (job.id === "j1_delta8") {
+      if ((get().tape[0] ?? 0) !== 0 || get().shield < 80 || charterIssues(get().program).length > 0) {
+        get().startFloor();
+      }
+      const program = preferredProgram("j1_delta8");
+      set({
+        program,
+        draft: formatProgram(program),
+        draftDirty: false,
+        pc: 0,
+        passWrites: [],
+        jobs: get().jobs.map((item) =>
+          item.id === "j1_delta8"
+            ? { ...item, status: "active", boundCursor: cursorFor("j1_delta8", program), note: "COUNT is loaded. Eight increments, then re-entry." }
+            : item,
+        ),
+        notice: "COUNT loaded. The clock will climb cell 0 without a direct write.",
+      });
+      return;
+    }
+    if (job.id === "j2_copy_shift") {
+      if ((get().tape[0] ?? 0) !== 8) {
+        set({ notice: "Job 2 is waiting on cell 0 holding 8." });
+        return;
+      }
+      const program = preferredProgram("j2_copy_shift");
+      set({
+        program,
+        draft: formatProgram(program),
+        draftDirty: false,
+        pc: 0,
+        jobs: get().jobs.map((item) =>
+          item.id === "j2_copy_shift"
+            ? { ...item, status: "active", boundCursor: cursorFor("j2_copy_shift", program), note: "COPY + SHL loaded. WRITE 3 is disallowed." }
+            : item,
+        ),
+        notice: "Copy and shift loaded.",
+      });
+      return;
+    }
+    if (job.id === "j3_repair_gate") {
+      const source = legacyCount(parseProgram(get().draft).program) > 0 ? parseProgram(get().draft).program : get().program;
+      const clean = repairProgram(source);
+      if (charterIssues(clean).length) {
+        set({ notice: "Repair did not produce a charter-clean program.", refusedReason: charterIssues(clean).join("; ") });
+        return;
+      }
+      set(commitCleanSwap({ ...get(), program: clean, draft: formatProgram(clean), draftDirty: false, pc: 0, passOps: 0 }));
+      return;
+    }
+    if (job.id === "j4_quine_mut") {
+      const program = preferredProgram("j4_quine_mut");
+      set({
+        program,
+        draft: formatProgram(program),
+        draftDirty: false,
+        pc: 0,
+        improvements: Math.max(2, get().improvements),
+        stableLoops: 0,
+        jobs: get().jobs.map((item) =>
+          item.id === "j4_quine_mut"
+            ? {
+                ...item,
+                status: "active",
+                boundCursor: cursorFor("j4_quine_mut", program),
+                note: "Quine order loaded. Two clean loops lock M4.",
+              }
+            : item,
+        ),
+        notice: "Quine order loaded. Writers, then WRITE, then MUT.",
+      });
+      return;
+    }
+    const life = countLive(get().life) >= 5 ? get().life : stampPattern(get().life, get().lifeW, get().lifeH, PATTERNS.glider ?? [], 0, 0);
+    const program = get().program;
+    set({
+      life,
+      liveCount: countLive(life),
+      pendingWound: true,
+      woundTicks: 0,
+      jobs: get().jobs.map((item) =>
+        item.id === "j5_torus_recovery"
+          ? { ...item, status: item.status === "blocked" ? "active" : item.status, boundCursor: cursorFor("j5_torus_recovery", program), note: "Wound event is armed for the next loop." }
+          : item,
+      ),
+      notice: "Recovery is armed. The next loop wounds the torus.",
+    });
   },
   forkMirror: (id) => {
     const snap = get().mirrors.find((m) => m.id === id);

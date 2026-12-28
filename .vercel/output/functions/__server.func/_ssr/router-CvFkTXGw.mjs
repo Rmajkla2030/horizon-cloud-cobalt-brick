@@ -2,7 +2,7 @@ import { r as __toESM } from "../_runtime.mjs";
 import { Wt as require_react, _ as createRootRoute, d as HeadContent, g as createFileRoute, h as lazyRouteComponent, m as Outlet, p as createRouter, u as Scripts, v as useRouter, y as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
 import { t as TriangleAlert } from "../_libs/lucide-react.mjs";
 import { a as union, i as string, n as number, r as object, t as literal } from "../_libs/zod.mjs";
-// node_modules/.nitro/vite/services/ssr/assets/router-DM9KzyoJ.js
+// node_modules/.nitro/vite/services/ssr/assets/router-CvFkTXGw.js
 var import_jsx_runtime = require_jsx_runtime();
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var FALLBACK_MESSAGE = "An unexpected error occurred. Try reloading the page.";
@@ -330,7 +330,7 @@ function PreviewHostBridge() {
 	}, [router]);
 	return null;
 }
-var styles_default = "/assets/styles-B9DhbKuc.css";
+var styles_default = "/assets/styles-BRGhUV5f.css";
 var APP_NAME = "Carrickfergus Node";
 var Route$1 = createRootRoute({
 	head: () => ({
@@ -394,7 +394,7 @@ var Route$1 = createRootRoute({
 		] })]
 	})
 });
-var $$splitComponentImporter = () => import("./routes-DBUb2WHM.mjs");
+var $$splitComponentImporter = () => import("./routes-DAgfq4pj.mjs");
 var rootRouteChildren = { IndexRoute: createFileRoute("/")({ component: lazyRouteComponent($$splitComponentImporter, "component") }).update({
 	id: "/",
 	path: "/",

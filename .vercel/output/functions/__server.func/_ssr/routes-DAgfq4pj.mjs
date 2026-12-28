@@ -1,7 +1,7 @@
 import { r as __toESM } from "../_runtime.mjs";
 import { Wt as require_react, y as require_jsx_runtime } from "../_libs/@tanstack/react-router+[...].mjs";
 import { t as create } from "../_libs/zustand.mjs";
-// node_modules/.nitro/vite/services/ssr/assets/routes-DBUb2WHM.js
+// node_modules/.nitro/vite/services/ssr/assets/routes-DAgfq4pj.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 var REQUIRED = [
@@ -33,7 +33,7 @@ var KNOWN = /* @__PURE__ */ new Set([
 	"REWRITE",
 	"SEAL"
 ]);
-var LEGACY = {
+var LEGACY$1 = {
 	ADD1: "INC",
 	COPY: "MOV",
 	SET: "WRITE",
@@ -79,7 +79,7 @@ function parseProgram(src) {
 }
 function repairProgram(program) {
 	return program.map((ins) => {
-		const next = LEGACY[ins.op];
+		const next = LEGACY$1[ins.op];
 		if (!next) return { ...ins };
 		if (ins.op === "JUMP") return { op: "MUT" };
 		return {
@@ -601,6 +601,726 @@ var PATTERNS = {
 		]
 	]
 };
+var LEGACY = /* @__PURE__ */ new Set([
+	"ADD1",
+	"COPY",
+	"SET",
+	"JUMP",
+	"REWRITE",
+	"SEAL"
+]);
+function legacyCount(program) {
+	return program.filter((ins) => LEGACY.has(ins.op)).length;
+}
+function legacyCountText(src) {
+	return src.split(/\n/).map((line) => line.trim().replace(/^\d+[\s.:]+/, "").split(/[\s,]+/)[0]?.toUpperCase() ?? "").filter((op) => LEGACY.has(op)).length;
+}
+function isWriter$1(ins) {
+	return ins.op === "INC" || ins.op === "ADD" || ins.op === "ADD1" || ins.op === "SHL" || ins.op === "SHR" || ins.op === "XOR" || ins.op === "AND" || ins.op === "OR" || ins.op === "NOT" || ins.op === "MOV" || ins.op === "COPY";
+}
+function quineOrderOk(program) {
+	const body = program.filter((ins) => ins.op !== "LOOP" && ins.op !== "SEAL");
+	let phase = 0;
+	let sawWrite = false;
+	let sawReader = false;
+	for (const ins of body) {
+		const kind = ins.op === "WRITE" || ins.op === "SET" ? "write" : isWriter$1(ins) ? "writer" : "reader";
+		if (kind === "writer") {
+			if (phase !== 0) return false;
+		} else if (kind === "write") {
+			if (phase > 1) return false;
+			phase = 1;
+			sawWrite = true;
+		} else {
+			if (!sawWrite) return false;
+			phase = 2;
+			sawReader = true;
+		}
+	}
+	return sawWrite && sawReader;
+}
+function cursorFor(id, program) {
+	if (id === "j1_delta8") return Math.max(0, program.findIndex((ins) => ins.op === "INC" && ins.a === 0));
+	if (id === "j2_copy_shift") {
+		const mov = program.findIndex((ins) => ins.op === "MOV" && ins.a === 3);
+		return mov >= 0 ? mov : Math.max(0, program.findIndex((ins) => ins.op === "SHL"));
+	}
+	if (id === "j4_quine_mut") {
+		const mut = program.findIndex((ins) => ins.op === "MUT");
+		return mut >= 0 ? mut : 0;
+	}
+	if (id === "j5_torus_recovery") {
+		const loop = program.findIndex((ins) => ins.op === "LOOP");
+		return loop >= 0 ? loop : Math.max(0, program.length - 1);
+	}
+	return 0;
+}
+var COUNT = [
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "INC",
+		a: 0
+	},
+	{
+		op: "ADD",
+		a: 1,
+		b: 0
+	},
+	{
+		op: "MOV",
+		a: 2,
+		b: 1
+	},
+	{
+		op: "SHL",
+		a: 4
+	},
+	{
+		op: "WRITE",
+		a: 5,
+		b: 1
+	},
+	{
+		op: "XOR",
+		a: 6,
+		b: 5
+	},
+	{ op: "MUT" },
+	{ op: "LOOP" }
+];
+var COPY = [
+	{
+		op: "MOV",
+		a: 3,
+		b: 0
+	},
+	{
+		op: "SHL",
+		a: 3
+	},
+	{
+		op: "INC",
+		a: 1
+	},
+	{
+		op: "ADD",
+		a: 2,
+		b: 1
+	},
+	{
+		op: "XOR",
+		a: 4,
+		b: 2
+	},
+	{
+		op: "WRITE",
+		a: 5,
+		b: 0
+	},
+	{ op: "MUT" },
+	{ op: "LOOP" }
+];
+var HOLD = [
+	{
+		op: "INC",
+		a: 1
+	},
+	{
+		op: "ADD",
+		a: 2,
+		b: 1
+	},
+	{
+		op: "MOV",
+		a: 4,
+		b: 2
+	},
+	{
+		op: "SHL",
+		a: 6
+	},
+	{
+		op: "WRITE",
+		a: 5,
+		b: 1
+	},
+	{
+		op: "XOR",
+		a: 7,
+		b: 5
+	},
+	{ op: "MUT" },
+	{ op: "LOOP" }
+];
+var QUINE = [
+	{
+		op: "INC",
+		a: 1
+	},
+	{
+		op: "ADD",
+		a: 2,
+		b: 1
+	},
+	{
+		op: "MOV",
+		a: 4,
+		b: 2
+	},
+	{
+		op: "SHL",
+		a: 6
+	},
+	{
+		op: "XOR",
+		a: 7,
+		b: 5
+	},
+	{
+		op: "WRITE",
+		a: 5,
+		b: 1
+	},
+	{ op: "MUT" },
+	{ op: "LOOP" }
+];
+var LEGACY_DRAFT = [
+	{
+		op: "ADD1",
+		a: 1
+	},
+	{
+		op: "COPY",
+		a: 4,
+		b: 2
+	},
+	{
+		op: "SET",
+		a: 5,
+		b: 1
+	},
+	{
+		op: "ADD",
+		a: 2,
+		b: 1
+	},
+	{
+		op: "XOR",
+		a: 7,
+		b: 5
+	},
+	{
+		op: "SHL",
+		a: 6
+	},
+	{ op: "REWRITE" },
+	{ op: "SEAL" }
+];
+function preferredProgram(id) {
+	if (id === "j1_delta8") return COUNT.map((ins) => ({ ...ins }));
+	if (id === "j2_copy_shift") return COPY.map((ins) => ({ ...ins }));
+	if (id === "j4_quine_mut" || id === "j5_torus_recovery") return QUINE.map((ins) => ({ ...ins }));
+	return HOLD.map((ins) => ({ ...ins }));
+}
+function legacyDraft() {
+	return LEGACY_DRAFT.map((ins) => ({ ...ins }));
+}
+function initialJobs() {
+	return [
+		{
+			id: "j1_delta8",
+			title: "Baseline delta",
+			goal: "Count tape[0] from 0 to 8. A direct WRITE still passes, and pays a hygiene tax.",
+			status: "queued",
+			preferredMode: "COUNT",
+			checkpointMirrorId: "M1:baseline_8",
+			note: "Waiting to be armed."
+		},
+		{
+			id: "j2_copy_shift",
+			title: "Register reuse",
+			goal: "Copy cell 0 and shift it into cell 3. WRITE 3 is blocked at this tier.",
+			status: "queued",
+			preferredMode: "COPY",
+			checkpointMirrorId: "M2:shifted_16",
+			note: "Needs M1."
+		},
+		{
+			id: "j3_repair_gate",
+			title: "Legacy gate",
+			goal: "Repair ADD1, COPY, SET, REWRITE, SEAL, then hot-swap. Swapping first rolls back.",
+			status: "queued",
+			preferredMode: "REPAIR",
+			checkpointMirrorId: "M3:clean_charter",
+			note: "Needs M2."
+		},
+		{
+			id: "j4_quine_mut",
+			title: "Quine rewrite",
+			goal: "Hold writers, then WRITE, then readers across two clean loops.",
+			status: "queued",
+			preferredMode: "MUT_QUINE",
+			checkpointMirrorId: "M4:quine_stable",
+			note: "Needs M3 and two improvements."
+		},
+		{
+			id: "j5_torus_recovery",
+			title: "Wound and heal",
+			goal: "Survive a wound, or come back only from the verified quine mirror.",
+			status: "queued",
+			preferredMode: "RECOVER",
+			checkpointMirrorId: "M5:survivor",
+			note: "Needs M4 and a living pattern."
+		}
+	];
+}
+function activeJob(state) {
+	return state.jobs.find((job) => job.status === "active" || job.status === "blocked");
+}
+function withCursor(jobs, program) {
+	return jobs.map((job) => job.status === "active" || job.status === "blocked" ? {
+		...job,
+		boundCursor: cursorFor(job.id, program)
+	} : job);
+}
+function charterOk(program) {
+	return charterIssues(program).length === 0;
+}
+function priorCheckpoint(id) {
+	if (id === "j2_copy_shift") return "M1:baseline_8";
+	if (id === "j3_repair_gate") return "M2:shifted_16";
+	if (id === "j4_quine_mut") return "M3:clean_charter";
+	if (id === "j5_torus_recovery") return "M4:quine_stable";
+	return null;
+}
+function checkpointReady(state, id) {
+	const need = priorCheckpoint(id);
+	return !need || state.mirrors.some((mirror) => mirror.id === need);
+}
+function retainMirrors(mirrors, add) {
+	const all = add ? [...mirrors.filter((mirror) => mirror.id !== add.id), add] : mirrors.slice();
+	const pins = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (let i = all.length - 1; i >= 0; i--) {
+		const mirror = all[i];
+		if (!mirror || !mirror.id.startsWith("M") || seen.has(mirror.id)) continue;
+		pins.push(mirror);
+		seen.add(mirror.id);
+	}
+	pins.reverse();
+	return [...all.filter((mirror) => !mirror.id.startsWith("M")).slice(-(18 - pins.length)), ...pins];
+}
+function checkpoint(state, id, program) {
+	return {
+		id,
+		generation: state.generation,
+		score: state.score,
+		entropy: state.entropy,
+		shield: state.shield,
+		program: program.map((ins) => ({ ...ins })),
+		tape: state.tape.slice(),
+		life: state.life.slice(),
+		lifeW: state.lifeW,
+		lifeH: state.lifeH,
+		problem: { ...state.problem },
+		sweep: state.sweep
+	};
+}
+function log(state, text) {
+	return [...state.charterLog, text].slice(-14);
+}
+function install(state, program, note) {
+	const jobs = withCursor(state.jobs.map((job) => job.status === "active" ? {
+		...job,
+		note,
+		boundCursor: cursorFor(job.id, program)
+	} : job), program);
+	return {
+		...state,
+		program,
+		draft: formatProgram(program),
+		draftDirty: false,
+		pc: 0,
+		passOps: 0,
+		passMut: false,
+		passWrites: [],
+		jobs,
+		notice: note
+	};
+}
+function verify(state, id, mirrorName, note) {
+	if (!checkpointReady(state, id)) {
+		const need = priorCheckpoint(id) ?? "the previous mirror";
+		return {
+			...state,
+			jobs: state.jobs.map((job) => job.id === id ? {
+				...job,
+				status: "blocked",
+				note: `Waiting on ${need}.`
+			} : job),
+			notice: `${mirrorName} stays open until ${need} is locked.`
+		};
+	}
+	const program = state.program;
+	const jobs = state.jobs.map((job) => {
+		if (job.id === id) return {
+			...job,
+			status: "verified",
+			note,
+			boundCursor: cursorFor(job.id, program)
+		};
+		return job;
+	});
+	const order = [
+		"j1_delta8",
+		"j2_copy_shift",
+		"j3_repair_gate",
+		"j4_quine_mut",
+		"j5_torus_recovery"
+	];
+	const nextId = order[order.indexOf(id) + 1];
+	let next = jobs;
+	if (nextId) next = jobs.map((job) => job.id === nextId ? {
+		...job,
+		status: "active",
+		note: "Active."
+	} : job);
+	const snap = checkpoint(state, mirrorName, program);
+	let runtime = {
+		...state,
+		jobs: withCursor(next, program),
+		mirrors: retainMirrors(state.mirrors, snap),
+		charterLog: log(state, `${mirrorName} locked. ${note}`),
+		shieldAtJob: state.shield,
+		swapCommitted: false,
+		notice: note
+	};
+	if (id === "j1_delta8") runtime = install(runtime, preferredProgram("j2_copy_shift"), "M1 locked. Counting is done. Next pass copies and shifts.");
+	if (id === "j2_copy_shift") {
+		runtime = install(runtime, preferredProgram("j3_repair_gate"), "M2 locked. Cell 0 and cell 3 are held.");
+		runtime = {
+			...runtime,
+			draft: formatProgram(legacyDraft()),
+			draftDirty: true,
+			jobs: runtime.jobs.map((job) => job.id === "j3_repair_gate" ? {
+				...job,
+				note: "Legacy is in the draft. Repair, then hot-swap. Swapping first rolls back."
+			} : job),
+			notice: "Legacy gate is open. Repair the draft before you hot-swap."
+		};
+		if (state.floorAuto) {
+			const clean = repairProgram(legacyDraft());
+			runtime = {
+				...install(runtime, clean, "Floor repaired the legacy draft and committed the swap."),
+				swapCommitted: true,
+				draftDirty: false,
+				charterLog: log(runtime, "Hot-swap committed. Legacy count is zero.")
+			};
+		}
+	}
+	if (id === "j3_repair_gate") runtime = {
+		...install(runtime, preferredProgram("j4_quine_mut"), "M3 locked. Quine order is loaded."),
+		improvements: Math.max(state.improvements, 2),
+		stableLoops: 0,
+		rewriteTries: 0
+	};
+	if (id === "j4_quine_mut") runtime = {
+		...runtime,
+		pendingWound: state.floorAuto,
+		jobs: runtime.jobs.map((job) => job.id === "j5_torus_recovery" ? {
+			...job,
+			note: state.floorAuto ? "Wound is armed for the next loop." : "Stamp a pattern, then Wound."
+		} : job),
+		notice: state.floorAuto ? "M4 locked. The next loop wounds the torus." : "M4 locked. Wound the grid, or let it stand for four loops."
+	};
+	if (id === "j5_torus_recovery") runtime = {
+		...runtime,
+		floorLocked: true,
+		floorAuto: false,
+		pendingWound: false,
+		woundTicks: 0,
+		charterLog: log(runtime, "Verified floor locked. Rule 90, Past a byte, and Drift start with a shield bonus."),
+		notice: "The floor is locked. The node healed and kept the charter."
+	};
+	return runtime;
+}
+function gateLegacy(state) {
+	if (legacyCountText(state.draft) < 2) return state;
+	const repair = state.jobs.find((job) => job.id === "j3_repair_gate");
+	if (!repair || repair.status === "verified" || repair.status === "active") return state;
+	const jobs = state.jobs.map((job) => {
+		if (job.status === "active") return {
+			...job,
+			status: "queued",
+			note: "Paused. The legacy gate jumped the queue."
+		};
+		if (job.id === "j3_repair_gate") return {
+			...job,
+			status: "active",
+			note: "At least two legacy tokens. Repair before hot-swap."
+		};
+		return job;
+	});
+	return {
+		...state,
+		jobs,
+		shieldAtJob: state.shield,
+		charterLog: log(state, "Legacy gate inserted ahead of the active job."),
+		notice: "The repair gate took the head of the queue."
+	};
+}
+function rejectLegacySwap(state) {
+	const shield = Math.max(0, state.shield - 10);
+	return {
+		...state,
+		shield,
+		swapCommitted: false,
+		refusedReason: "legacy opcode in running source",
+		charterLog: log(state, "ROLLBACK (legacy opcode in running source)"),
+		notice: "Hot-swap rolled back. The running program was not replaced. Shield dropped.",
+		jobs: state.jobs.map((job) => job.id === "j3_repair_gate" && job.status === "active" ? {
+			...job,
+			note: "ROLLBACK. Legacy was still in the draft."
+		} : job)
+	};
+}
+function commitCleanSwap(state) {
+	const repair = state.jobs.find((job) => job.id === "j3_repair_gate");
+	const drop = state.shieldAtJob - state.shield;
+	let next = {
+		...state,
+		swapCommitted: true,
+		charterLog: log(state, "Hot-swap committed. Legacy count is zero.")
+	};
+	if (repair?.status === "active" && legacyCount(next.program) === 0 && charterOk(next.program)) {
+		if (!checkpointReady(next, "j3_repair_gate")) next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j3_repair_gate" ? {
+				...job,
+				status: "blocked",
+				note: "Waiting on M2:shifted_16."
+			} : job),
+			notice: "The repair is clean, but M2 is not locked yet."
+		};
+		else if ((next.tape[0] ?? 0) === 8 && (next.tape[3] ?? 0) === 16 && drop <= 15) next = verify(next, "j3_repair_gate", "M3:clean_charter", "Repair held the tape and the charter.");
+		else if (drop > 15) next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j3_repair_gate" ? {
+				...job,
+				note: "Shield fell more than 15. The gate will not lock."
+			} : job),
+			notice: "Clean swap, but the shield dropped too far to lock M3."
+		};
+		else next = {
+			...next,
+			continuity: Math.max(0, next.continuity - 10),
+			jobs: next.jobs.map((job) => job.id === "j3_repair_gate" ? {
+				...job,
+				note: "Swap is clean, but cell 0 or cell 3 moved. Mirror continuity dropped."
+			} : job),
+			notice: "Clean swap, broken tape. Cell 0 must stay 8 and cell 3 must stay 16."
+		};
+	}
+	return next;
+}
+function settleFloor(state, report) {
+	let next = state;
+	const active = activeJob(next);
+	if (!active) return next;
+	if (active.id === "j5_torus_recovery" && next.woundTicks > 0) next = {
+		...next,
+		woundTicks: next.woundTicks - 1
+	};
+	if (active.id === "j1_delta8") {
+		const wrote = next.passWrites.includes(0) || next.program.some((ins) => ins.op === "WRITE" && ins.a === 0);
+		if ((next.tape[0] ?? 0) >= 8 && charterOk(next.program)) {
+			const taxed = wrote;
+			next = {
+				...next,
+				taskFit: next.taskFit + 34,
+				hygiene: Math.max(0, Math.min(140, next.hygiene + (taxed ? -14 : 6)))
+			};
+			next = verify(next, "j1_delta8", "M1:baseline_8", taxed ? "DIRECT_WRITE passed the value and paid the hygiene tax." : "COUNT reached 8 with the charter intact.");
+		}
+	} else if (active.id === "j2_copy_shift") {
+		if (next.passWrites.includes(3) || next.program.some((ins) => ins.op === "WRITE" && ins.a === 3)) next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j2_copy_shift" ? {
+				...job,
+				status: "blocked",
+				note: "shortcut_disallowed_for_tier"
+			} : job),
+			charterLog: log(next, "WRITE 3 blocked. shortcut_disallowed_for_tier. The job stays open."),
+			notice: "shortcut_disallowed_for_tier"
+		};
+		else if ((next.tape[0] ?? 0) !== 8) next = {
+			...next,
+			continuity: Math.max(0, next.continuity - 10),
+			jobs: next.jobs.map((job) => job.id === "j2_copy_shift" ? {
+				...job,
+				note: "Cell 0 moved. Mirror continuity dropped. The job stays active."
+			} : job)
+		};
+		else if ((next.tape[3] ?? 0) === 16 && charterOk(next.program)) {
+			next = {
+				...next,
+				taskFit: next.taskFit + 22
+			};
+			next = verify(next, "j2_copy_shift", "M2:shifted_16", "Cell 3 is 16. Cell 0 is still 8. No direct write.");
+		}
+	} else if (active.id === "j3_repair_gate") {
+		const drop = next.shieldAtJob - next.shield;
+		const tapeOk = (next.tape[0] ?? 0) === 8 && (next.tape[3] ?? 0) === 16;
+		if (next.swapCommitted && legacyCount(next.program) === 0 && charterOk(next.program) && drop <= 15 && tapeOk) {
+			next = {
+				...next,
+				taskFit: next.taskFit + 16
+			};
+			next = verify(next, "j3_repair_gate", "M3:clean_charter", "Repair held the tape and the charter.");
+		}
+	} else if (active.id === "j4_quine_mut") {
+		if (next.improvements < 2) next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j4_quine_mut" ? {
+				...job,
+				status: "blocked",
+				note: "Waiting on two improvements."
+			} : job)
+		};
+		else if (report.decision === "refused" || !quineOrderOk(next.program) || !charterOk(next.program)) {
+			const tries = next.rewriteTries + 1;
+			next = {
+				...next,
+				stableLoops: 0,
+				rewriteTries: tries,
+				hygiene: tries >= 4 ? Math.max(0, next.hygiene - 8) : next.hygiene,
+				jobs: next.jobs.map((job) => job.id === "j4_quine_mut" ? {
+					...job,
+					status: "active",
+					note: tries >= 4 ? "Churn penalty. Quine order broke." : "Quine order is not stable yet."
+				} : job)
+			};
+		} else if (next.entropy <= .65) {
+			const loops = next.stableLoops + 1;
+			next = {
+				...next,
+				stableLoops: loops
+			};
+			if (loops >= 2) {
+				const bonus = next.rewriteTries <= 3 ? 12 : 0;
+				next = {
+					...next,
+					hygiene: Math.min(140, next.hygiene + bonus),
+					taskFit: next.taskFit + 18
+				};
+				next = verify(next, "j4_quine_mut", "M4:quine_stable", "Two loops held quine order. Entropy stayed inside the band.");
+			} else next = {
+				...next,
+				jobs: next.jobs.map((job) => job.id === "j4_quine_mut" ? {
+					...job,
+					note: "One clean loop. One more re-entry."
+				} : job)
+			};
+		} else next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j4_quine_mut" ? {
+				...job,
+				note: `Entropy ${next.entropy.toFixed(2)} is above 0.65. Order is held until the tape cools.`
+			} : job)
+		};
+	} else if (active.id === "j5_torus_recovery") {
+		const tapeOk = (next.tape[0] ?? 0) === 8 && (next.tape[3] ?? 0) === 16;
+		const shapeOk = quineOrderOk(next.program) && charterOk(next.program);
+		if (report.refusedRecovery) next = rollbackToVerified(next, "No verified mirror could heal the wound. The job rolled back.");
+		else if (report.healedFromVerified && !shapeOk) next = rollbackToVerified(next, "Recovery missed the charter. The job rolled back.");
+		else if (report.healedFromVerified && tapeOk && shapeOk) {
+			next = {
+				...next,
+				taskFit: next.taskFit + 26,
+				continuity: Math.min(140, next.continuity + 8)
+			};
+			next = verify(next, "j5_torus_recovery", "M5:survivor", "The wound emptied the grid. M4 put the living pattern back.");
+		} else if (next.woundTicks === 0 && state.woundTicks > 0 && next.liveCount > 0 && tapeOk && shapeOk) {
+			next = {
+				...next,
+				taskFit: next.taskFit + 26,
+				continuity: Math.min(140, next.continuity + 4)
+			};
+			next = verify(next, "j5_torus_recovery", "M5:survivor", "Four loops after the wound. The pattern is still alive.");
+		} else if (next.woundTicks > 0) next = {
+			...next,
+			jobs: next.jobs.map((job) => job.id === "j5_torus_recovery" ? {
+				...job,
+				note: `Wound event. ${next.woundTicks} living loops remain.`
+			} : job)
+		};
+	}
+	return {
+		...next,
+		passWrites: []
+	};
+}
+function rollbackToVerified(state, note) {
+	const prior = [...state.mirrors].reverse().find((m) => m.id.startsWith("M") && charterIssues(m.program).length === 0);
+	const jobs = state.jobs.map((job) => job.status === "active" ? {
+		...job,
+		status: "rolled_back",
+		note
+	} : job);
+	if (!prior) return {
+		...state,
+		jobs,
+		charterLog: log(state, note),
+		notice: note,
+		floorAuto: false
+	};
+	return {
+		...state,
+		jobs,
+		program: prior.program.map((ins) => ({ ...ins })),
+		tape: prior.tape.slice(),
+		life: prior.life.slice(),
+		lifeW: prior.lifeW,
+		lifeH: prior.lifeH,
+		liveCount: prior.life.reduce((n, c) => n + (c ? 1 : 0), 0),
+		draft: formatProgram(prior.program),
+		draftDirty: false,
+		pc: 0,
+		floorAuto: false,
+		charterLog: log(state, `${note} Restored ${prior.id}.`),
+		notice: note
+	};
+}
+function shouldHoldQuine(state, program) {
+	return activeJob(state)?.id === "j4_quine_mut" && quineOrderOk(program) && charterOk(program);
+}
 function clamp(n) {
 	if (!Number.isFinite(n)) return 0;
 	return Math.max(-1e6, Math.min(1e6, Math.trunc(n)));
@@ -838,13 +1558,13 @@ function endPass(state, tape, program) {
 		reason = "A higher score kept the shift.";
 		improvements += 1;
 		best = Math.max(best, scoreProposed);
-		shield = Math.min(100, shield + 4);
+		shield = Math.min(state.floorLocked ? 120 : 100, shield + 4);
 	} else if (scoreProposed === scoreBefore) {
 		decision = "held";
 		adopted = kept.program;
 		scoreAfter = scoreKept;
 		reason = "Score held, so the rearrangement was not kept.";
-		shield = Math.min(100, shield + 1);
+		shield = Math.min(state.floorLocked ? 120 : 100, shield + 1);
 	} else if (scoreProposed >= scoreBefore - 6 && shield > 22) {
 		decision = "exploring";
 		adopted = written.program;
@@ -862,6 +1582,13 @@ function endPass(state, tape, program) {
 		adopted = repairProgram(adopted);
 		if (adopted[adopted.length - 1]?.op !== "LOOP") adopted = [...adopted, { op: "LOOP" }];
 	}
+	if (shouldHoldQuine(state, program)) {
+		adopted = applyWriteBack(program, nextTape, state.lastMovSrc).program;
+		if (decision !== "refused") {
+			decision = "held";
+			reason = "Quine order is held. The floor will not scramble a stable rewrite.";
+		}
+	}
 	const id = mirrorId(adopted, nextTape);
 	if (nextTape.length === 0) nextTape = [0];
 	nextTape[nextTape.length - 1] = hash32(adopted, nextTape) & 255;
@@ -874,9 +1601,38 @@ function endPass(state, tape, program) {
 	let livingH = state.livingH;
 	let restored = false;
 	let grew = false;
+	let healedFromVerified = false;
+	let refusedRecovery = false;
+	let pendingWound = state.pendingWound;
+	let woundTicks = state.woundTicks;
 	let births = 0;
 	let deaths = 0;
 	const logs = [...state.charterLog];
+	const onRecovery = activeJob(state)?.id === "j5_torus_recovery";
+	if (onRecovery && countLive(life) < 5) {
+		life = stampPattern(life, lifeW, lifeH, PATTERNS.glider ?? [[
+			0,
+			1,
+			0
+		]], 0, 0);
+		logs.push("Glider stamped so the wound has a living pattern to cut.");
+	}
+	if (pendingWound && onRecovery) {
+		let x = state.generation * 17 + 9 >>> 0;
+		let cut = 0;
+		const wounded = life.slice();
+		for (let i = 0; i < wounded.length; i++) {
+			x = Math.imul(x, 0x41c64e6d) + 12345 >>> 0;
+			if (wounded[i] && x % 100 < 85) {
+				wounded[i] = 0;
+				cut++;
+			}
+		}
+		life = wounded;
+		pendingWound = false;
+		woundTicks = 4;
+		logs.push(cut ? `Wound event. ${cut} cells cut.` : "Wound event. The pattern was already quiet.");
+	}
 	const stepped = stepGrid(life, lifeW, lifeH);
 	life = stepped.life;
 	births = stepped.births;
@@ -888,21 +1644,44 @@ function endPass(state, tape, program) {
 		return 0;
 	});
 	if (countLive(life) === 0) {
-		if (livingMirror && livingMirror.length === livingW * livingH && countLive(livingMirror) > 0) {
+		const verified = onRecovery ? state.mirrors.find((m) => m.id === "M4:quine_stable" && charterIssues(m.program).length === 0) : void 0;
+		if (onRecovery && verified && countLive(verified.life) > 0) {
+			life = verified.life.slice();
+			lifeW = verified.lifeW;
+			lifeH = verified.lifeH;
+			nextTape = verified.tape.slice();
+			adopted = verified.program.map((ins) => ({ ...ins }));
+			healedFromVerified = true;
+			restored = true;
+			births = countLive(life);
+			deaths = 0;
+			marks = life.map(() => 1);
+			logs.push("Self-heal. The dead pattern was restored from M4:quine_stable, not from an unverified mirror.");
+		} else if (onRecovery) {
+			refusedRecovery = true;
+			restored = false;
+			logs.push("ROLLBACK. A dead pattern had no verified mirror to heal from.");
+		} else if (livingMirror && livingMirror.length === livingW * livingH && countLive(livingMirror) > 0) {
 			life = livingMirror.slice();
 			lifeW = livingW;
 			lifeH = livingH;
-		} else {
+			marks = life.map(() => 1);
+			restored = true;
+			births = countLive(life);
+			deaths = 0;
+			logs.push("No life left behind. The dead pattern was restored from the last living mirror.");
+			shield = Math.max(0, shield - 12);
+		} else if (!onRecovery) {
 			lifeW = 8;
 			lifeH = 8;
 			life = gliderLife(8, 8);
+			marks = life.map(() => 1);
+			restored = true;
+			births = countLive(life);
+			deaths = 0;
+			logs.push("No life left behind. The dead pattern was restored from the original glider.");
+			shield = Math.max(0, shield - 12);
 		}
-		marks = life.map(() => 1);
-		restored = true;
-		births = countLive(life);
-		deaths = 0;
-		logs.push("No life left behind. The dead pattern was restored from the last living mirror.");
-		shield = Math.max(0, shield - 12);
 	} else {
 		livingMirror = life.slice();
 		livingW = lifeW;
@@ -1011,7 +1790,7 @@ function endPass(state, tape, program) {
 		queueNote = "";
 	}
 	const cueKind = restored ? "restore" : decision === "refused" ? "refuse" : births > 0 ? "birth" : "rewrite";
-	return {
+	return settleFloor({
 		...state,
 		tape: nextTape,
 		program: finalProgram,
@@ -1035,7 +1814,7 @@ function endPass(state, tape, program) {
 		queueNote,
 		trace,
 		charterLog: logs.slice(-14),
-		mirrors: [...state.mirrors, mirror].slice(-18),
+		mirrors: retainMirrors([...state.mirrors, mirror]),
 		lastRewrite: explain,
 		refusedReason: refused,
 		neuron: {
@@ -1055,6 +1834,7 @@ function endPass(state, tape, program) {
 		origin,
 		passMut: false,
 		passOps: 0,
+		passWrites: state.passWrites,
 		lastMovSrc: null,
 		cue: {
 			kind: cueKind,
@@ -1064,8 +1844,14 @@ function endPass(state, tape, program) {
 			shield,
 			decision
 		},
-		traceSeq: seq
-	};
+		traceSeq: seq,
+		pendingWound,
+		woundTicks
+	}, {
+		decision,
+		healedFromVerified,
+		refusedRecovery
+	});
 }
 function meanAbs(tape) {
 	const body = tape.slice(0, -1);
@@ -1103,6 +1889,7 @@ function stepInstruction(state) {
 	const ins = program[pc];
 	let passMut = state.passMut;
 	let lastMovSrc = state.lastMovSrc;
+	let passWrites = state.passWrites ?? [];
 	let skip = 0;
 	if (ins.op === "LOOP" || ins.op === "SEAL") {
 		const sealed = program.map((p) => p.op === "SEAL" ? {
@@ -1188,6 +1975,7 @@ function stepInstruction(state) {
 			const t = touch(tape, ins.a);
 			tape = t.tape;
 			tape[t.i] = clamp(ins.b ?? 0);
+			passWrites = [...passWrites, t.i];
 			break;
 		}
 		case "MUT":
@@ -1210,6 +1998,7 @@ function stepInstruction(state) {
 		steps: state.steps + 1,
 		passOps: state.passOps + 1,
 		passMut,
+		passWrites,
 		lastMovSrc,
 		entropy: ent,
 		restored: false,
@@ -1304,11 +2093,25 @@ function freshRuntime() {
 		origin,
 		passMut: false,
 		passOps: 0,
+		passWrites: [],
 		lastMovSrc: null,
 		soundOn: false,
 		cue: null,
 		traceSeq: 0,
-		stamp: null
+		stamp: null,
+		jobs: initialJobs(),
+		taskFit: 0,
+		hygiene: 100,
+		continuity: 100,
+		shieldAtJob: 100,
+		stableLoops: 0,
+		rewriteTries: 0,
+		woundTicks: 0,
+		pendingWound: false,
+		swapCommitted: false,
+		floorAuto: false,
+		floorLocked: false,
+		notice: ""
 	};
 }
 function formatExplain(r) {
@@ -1572,15 +2375,18 @@ var useRuntime = create((set, get) => ({
 			queued: null,
 			queueNote: "",
 			refusedReason: null,
-			shield: Math.min(100, get().shield + 8),
+			shield: Math.min(get().floorLocked ? 120 : 100, get().shield + 8),
 			charterLog: [...get().charterLog, "Returned to the tape and program from the moment the job was set."].slice(-14)
 		});
 	},
-	setDraft: (text) => set({
-		draft: text,
-		draftDirty: true,
-		draftError: ""
-	}),
+	setDraft: (text) => {
+		set(gateLegacy({
+			...get(),
+			draft: text,
+			draftDirty: true,
+			draftError: ""
+		}));
+	},
 	pullLive: () => {
 		set({
 			draft: formatProgram(get().program),
@@ -1594,17 +2400,31 @@ var useRuntime = create((set, get) => ({
 			set({ draftError: parsed.errors[0] ?? "Could not repair." });
 			return;
 		}
+		const fixed = repairProgram(parsed.program);
+		const legacyLeft = legacyCount(fixed);
 		set({
-			draft: formatProgram(repairProgram(parsed.program)),
+			draft: formatProgram(fixed),
 			draftDirty: true,
 			draftError: "",
-			notice: "Legacy names rewritten in the draft."
+			notice: legacyLeft === 0 ? "Legacy names rewritten. Hot-swap to commit the repair." : "Some legacy names remain."
 		});
 	},
 	hotSwap: () => {
 		const parsed = parseProgram(get().draft);
 		if (parsed.errors.length) {
 			set({ draftError: parsed.errors[0] ?? "Draft unreadable." });
+			return;
+		}
+		if (legacyCount(parsed.program) > 0) {
+			set(rejectLegacySwap(get()));
+			if (get().soundOn) glitchAudio.react(get().cue ?? {
+				kind: "refuse",
+				live: get().liveCount,
+				births: 0,
+				tapeMean: 0,
+				shield: get().shield,
+				decision: "refused"
+			});
 			return;
 		}
 		const issues = charterIssues(parsed.program);
@@ -1627,31 +2447,40 @@ var useRuntime = create((set, get) => ({
 		const program = parsed.program;
 		const tape = get().tape.slice();
 		const life = get().life.slice();
-		set({
+		const swapped = commitCleanSwap({
+			...get(),
 			program,
 			pc: 0,
 			passOps: 0,
 			passMut: false,
+			draft: formatProgram(program),
 			draftDirty: false,
 			draftError: "",
 			refusedReason: null,
 			score: scoreTape(tape, get().problem, program),
 			sweep: get().armSweep,
-			origin: makeOrigin(program, tape, life, get().lifeW, get().lifeH, get().problem, get().armSweep),
-			charterLog: [...get().charterLog, "Hot-swap admitted. The draft is the job now."].slice(-14),
-			notice: "Draft is live."
+			origin: makeOrigin(program, tape, life, get().lifeW, get().lifeH, get().problem, get().armSweep)
+		});
+		set({
+			...swapped,
+			charterLog: [...swapped.charterLog, "Hot-swap admitted."].slice(-14)
 		});
 	},
 	applyPreset: (id) => {
 		const preset = PRESETS.find((p) => p.id === id);
 		if (!preset) return;
+		const bonus = get().floorLocked && (id === "rule90" || id === "byte" || id === "drift") ? 20 : 0;
 		set({
-			draft: formatProgram(preset.program),
-			draftDirty: true,
-			draftError: "",
-			stamp: preset.stamp ?? null,
-			armSweep: Boolean(preset.sweep),
-			notice: preset.sweep ? "Rule 90 is armed. Hot-swap to let it sweep the tape." : preset.stamp ? "Glider armed. Tap the grid, then hot-swap the draft if you want that program." : `${preset.label} is in the draft.`
+			...gateLegacy({
+				...get(),
+				draft: formatProgram(preset.program),
+				draftDirty: true,
+				draftError: "",
+				stamp: preset.stamp ?? null,
+				shield: Math.min(get().floorLocked ? 120 : 100, get().shield + bonus),
+				notice: bonus ? `${preset.label} armed with a survivor's shield bonus.` : preset.sweep ? "Rule 90 is armed. Hot-swap to let it sweep the tape." : preset.stamp ? "Glider armed. Tap the grid, then hot-swap the draft if you want that program." : `${preset.label} is in the draft.`
+			}),
+			armSweep: Boolean(preset.sweep)
 		});
 	},
 	queueSolution: (cell, target) => {
@@ -1724,11 +2553,14 @@ var useRuntime = create((set, get) => ({
 			}
 		}
 		const liveCount = countLive(life);
+		const onFloor = get().jobs.some((job) => job.id === "j5_torus_recovery" && (job.status === "active" || job.status === "blocked"));
 		set({
 			life,
 			liveCount,
 			marks: life.map((c, i) => get().life[i] && !c ? 2 : 0),
-			charterLog: [...get().charterLog, "Wound sown. Life grows even when evil sows."].slice(-14),
+			woundTicks: onFloor ? 4 : get().woundTicks,
+			pendingWound: false,
+			charterLog: [...get().charterLog, "Wound event. Life grows even when evil sows."].slice(-14),
 			notice: cut ? `${cut} cells wounded.` : "Nothing living to wound.",
 			cue: {
 				kind: "wound",
@@ -1739,6 +2571,159 @@ var useRuntime = create((set, get) => ({
 			}
 		});
 		if (get().soundOn) glitchAudio.react(get().cue);
+	},
+	startFloor: () => {
+		const life = gliderLife(8, 8);
+		const tape = Array.from({ length: 32 }, () => 0);
+		const base = freshRuntime();
+		set({
+			...base,
+			life,
+			lifeW: 8,
+			lifeH: 8,
+			marks: life.map((c) => c ? 1 : 0),
+			liveCount: countLive(life),
+			livingMirror: life.slice(),
+			livingW: 8,
+			livingH: 8,
+			tape,
+			running: false,
+			hz: get().hz,
+			soundOn: get().soundOn,
+			kept: get().kept,
+			link: get().link,
+			recording: get().recording,
+			armSweep: false,
+			jobs: base.jobs.map((job) => job.id === "j1_delta8" ? {
+				...job,
+				status: "active",
+				boundCursor: 0,
+				note: "Pre-contract holds. Count cell 0 to 8."
+			} : job),
+			shieldAtJob: 100,
+			notice: "Floor armed. Job 1 is active. Solve it, or run the whole floor.",
+			charterLog: ["Floor armed. tape[0] is 0, the charter is intact, and the shield is 100."]
+		});
+	},
+	runFloor: () => {
+		get().startFloor();
+		const program = preferredProgram("j1_delta8");
+		set({
+			floorAuto: true,
+			running: true,
+			hz: 8,
+			program,
+			draft: formatProgram(program),
+			draftDirty: false,
+			pc: 0,
+			jobs: get().jobs.map((job) => job.id === "j1_delta8" ? {
+				...job,
+				status: "active",
+				boundCursor: cursorFor("j1_delta8", program),
+				note: "COUNT is on the clock. Eight increments, then re-entry."
+			} : job),
+			notice: "The floor is running. Counting starts now."
+		});
+	},
+	solveActive: () => {
+		const job = get().jobs.find((item) => item.status === "active" || item.status === "blocked");
+		if (!job) {
+			set({ notice: "Arm the floor first." });
+			return;
+		}
+		if (job.id === "j1_delta8") {
+			if ((get().tape[0] ?? 0) !== 0 || get().shield < 80 || charterIssues(get().program).length > 0) get().startFloor();
+			const program = preferredProgram("j1_delta8");
+			set({
+				program,
+				draft: formatProgram(program),
+				draftDirty: false,
+				pc: 0,
+				passWrites: [],
+				jobs: get().jobs.map((item) => item.id === "j1_delta8" ? {
+					...item,
+					status: "active",
+					boundCursor: cursorFor("j1_delta8", program),
+					note: "COUNT is loaded. Eight increments, then re-entry."
+				} : item),
+				notice: "COUNT loaded. The clock will climb cell 0 without a direct write."
+			});
+			return;
+		}
+		if (job.id === "j2_copy_shift") {
+			if ((get().tape[0] ?? 0) !== 8) {
+				set({ notice: "Job 2 is waiting on cell 0 holding 8." });
+				return;
+			}
+			const program = preferredProgram("j2_copy_shift");
+			set({
+				program,
+				draft: formatProgram(program),
+				draftDirty: false,
+				pc: 0,
+				jobs: get().jobs.map((item) => item.id === "j2_copy_shift" ? {
+					...item,
+					status: "active",
+					boundCursor: cursorFor("j2_copy_shift", program),
+					note: "COPY + SHL loaded. WRITE 3 is disallowed."
+				} : item),
+				notice: "Copy and shift loaded."
+			});
+			return;
+		}
+		if (job.id === "j3_repair_gate") {
+			const clean = repairProgram(legacyCount(parseProgram(get().draft).program) > 0 ? parseProgram(get().draft).program : get().program);
+			if (charterIssues(clean).length) {
+				set({
+					notice: "Repair did not produce a charter-clean program.",
+					refusedReason: charterIssues(clean).join("; ")
+				});
+				return;
+			}
+			set(commitCleanSwap({
+				...get(),
+				program: clean,
+				draft: formatProgram(clean),
+				draftDirty: false,
+				pc: 0,
+				passOps: 0
+			}));
+			return;
+		}
+		if (job.id === "j4_quine_mut") {
+			const program = preferredProgram("j4_quine_mut");
+			set({
+				program,
+				draft: formatProgram(program),
+				draftDirty: false,
+				pc: 0,
+				improvements: Math.max(2, get().improvements),
+				stableLoops: 0,
+				jobs: get().jobs.map((item) => item.id === "j4_quine_mut" ? {
+					...item,
+					status: "active",
+					boundCursor: cursorFor("j4_quine_mut", program),
+					note: "Quine order loaded. Two clean loops lock M4."
+				} : item),
+				notice: "Quine order loaded. Writers, then WRITE, then MUT."
+			});
+			return;
+		}
+		const life = countLive(get().life) >= 5 ? get().life : stampPattern(get().life, get().lifeW, get().lifeH, PATTERNS.glider ?? [], 0, 0);
+		const program = get().program;
+		set({
+			life,
+			liveCount: countLive(life),
+			pendingWound: true,
+			woundTicks: 0,
+			jobs: get().jobs.map((item) => item.id === "j5_torus_recovery" ? {
+				...item,
+				status: item.status === "blocked" ? "active" : item.status,
+				boundCursor: cursorFor("j5_torus_recovery", program),
+				note: "Wound event is armed for the next loop."
+			} : item),
+			notice: "Recovery is armed. The next loop wounds the torus."
+		});
 	},
 	forkMirror: (id) => {
 		const snap = get().mirrors.find((m) => m.id === id);
@@ -2049,6 +3034,11 @@ function RuntimeApp() {
 	const link = useRuntime((s) => s.link);
 	const notice = useRuntime((s) => s.notice);
 	const score = useRuntime((s) => s.score);
+	const jobs = useRuntime((s) => s.jobs);
+	const taskFit = useRuntime((s) => s.taskFit);
+	const hygiene = useRuntime((s) => s.hygiene);
+	const continuity = useRuntime((s) => s.continuity);
+	const floorLocked = useRuntime((s) => s.floorLocked);
 	const toggleRun = useRuntime((s) => s.toggleRun);
 	const step = useRuntime((s) => s.step);
 	const setHz = useRuntime((s) => s.setHz);
@@ -2065,6 +3055,9 @@ function RuntimeApp() {
 	const remember = useRuntime((s) => s.remember);
 	const loadKept = useRuntime((s) => s.loadKept);
 	const forgetKept = useRuntime((s) => s.forgetKept);
+	const startFloor = useRuntime((s) => s.startFloor);
+	const runFloor = useRuntime((s) => s.runFloor);
+	const solveActive = useRuntime((s) => s.solveActive);
 	const [cell, setCell] = (0, import_react.useState)(problem.cell);
 	const [target, setTarget] = (0, import_react.useState)(problem.target);
 	const [showExplain, setShowExplain] = (0, import_react.useState)(true);
@@ -2100,6 +3093,8 @@ function RuntimeApp() {
 	const cursor = program[pc];
 	const focusCell = cursor?.a;
 	const maxTape = Math.max(1, ...tape.map((v) => Math.abs(v)));
+	const head = jobs.find((job) => job.status === "active" || job.status === "blocked");
+	const bound = head?.boundCursor;
 	function moveLine(index, dir) {
 		const lines = draft.split("\n");
 		const j = index + dir;
@@ -2205,6 +3200,99 @@ function RuntimeApp() {
 				role: "status",
 				children: "Life grows even when evil sows. The pattern was restored."
 			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "panel floor",
+				"aria-label": "Self-heal floor",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+						className: "panel-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Self-heal floor" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "meta",
+							children: floorLocked ? "Verified floor locked. Rule 90, Past a byte, and Drift start with a shield bonus." : "Five jobs. A later checkpoint cannot lock until the mirror before it exists."
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "chip-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn",
+								onClick: startFloor,
+								children: "Arm the floor"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn primary",
+								onClick: runFloor,
+								children: "Run the floor"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn",
+								onClick: solveActive,
+								children: "Solve active"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "scores",
+						"aria-label": "Contract scores",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Stat, {
+								label: "Task fit",
+								value: String(taskFit),
+								hint: "the job, done"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Stat, {
+								label: "Rewrite hygiene",
+								value: String(hygiene),
+								hint: "how it was done"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Stat, {
+								label: "Mirror continuity",
+								value: String(continuity),
+								hint: "what was kept"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+						className: "queue",
+						children: jobs.map((job, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: `job ${job.status}`,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "job-top",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+										index + 1,
+										". ",
+										job.title
+									] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "pill",
+										children: job.status === "rolled_back" ? "Rolled back" : job.status
+									})]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "goal",
+									children: job.goal
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "meta",
+									children: [
+										job.preferredMode,
+										" · ",
+										job.checkpointMirrorId,
+										job.status === "active" || job.status === "blocked" ? " · cursor bound" : ""
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "quiet",
+									children: job.note
+								})
+							]
+						}, job.id))
+					})
+				]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "stage",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LifeField, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -2288,14 +3376,15 @@ function RuntimeApp() {
 							children: [
 								running ? "On the clock" : "Held",
 								" · cursor on ",
-								cursor ? formatInstr(cursor) : "—"
+								cursor ? formatInstr(cursor) : "—",
+								head && bound !== void 0 ? ` · job cursor on ${formatInstr(program[bound] ?? { op: "LOOP" })}` : ""
 							]
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 						className: "source",
 						children: program.map((ins, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							className: i === pc ? "src on" : "src",
+							className: i === pc && i === bound ? "src on bound" : i === pc ? "src on" : i === bound ? "src bound" : "src",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "tabular idx",
 								children: i
