@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Carrickfergus Node",
+      "hasCanvas": true,
+      "bodyTextLen": 2438,
+      "bodyTextHash": "ab5ae947d24aca3951fe35fa8f0ef1ba1e24761fb43114ad2bc1c0cf773b6aef",
+      "bodyTextPrefix": "GLITCH RUNTIME Carrickfergus Node A program that runs, reads its",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Carrickfergus Node",
+      "hasCanvas": true,
+      "bodyTextLen": 2438,
+      "bodyTextHash": "1a2cd38d22c06be5aab15890df280086658397120a758abeca452cdaa230e9a3",
+      "bodyTextPrefix": "GLITCH RUNTIME Carrickfergus Node A program that runs, reads its",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}

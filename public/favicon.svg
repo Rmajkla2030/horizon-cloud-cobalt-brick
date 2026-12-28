@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Carrickfergus Node">
+  <rect width="32" height="32" rx="7" fill="#101614"/>
+  <circle cx="16" cy="16" r="9" fill="#18211C" stroke="#E0B07A" stroke-width="2.75"/>
+  <circle cx="16" cy="16" r="3.4" fill="#B6E38A"/>
+</svg>
